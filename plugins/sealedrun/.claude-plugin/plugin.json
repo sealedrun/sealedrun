@@ -12,6 +12,7 @@
   "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://github.com/sealedrun/sealedrun/blob/main/docs/claude-code.md",
   "supportUrl": "https://github.com/sealedrun/sealedrun/issues",
+  "privacyPolicyUrl": "https://sealedrun.com/privacy/",
   "network": {
     "hosts": ["127.0.0.1", "localhost"]
   },
@@ -26,7 +27,7 @@
     "api_token": {
       "type": "string",
       "title": "Recorder API token",
-      "description": "The recorder's SEALEDRUN_API_TOKEN. Leave empty for a recorder without authentication.",
+      "description": "The recorder's SEALEDRUN_API_TOKEN. Required: the recorder refuses a tool call posted without a token.",
       "sensitive": true
     },
     "run": {
