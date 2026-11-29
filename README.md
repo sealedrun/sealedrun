@@ -1,37 +1,38 @@
 # SealedRun
 
-A tamper-evident, signed record of every step an AI agent takes. Every step an agent takes — model call, MCP tool
-call, memory access, policy decision, human approval — becomes a signed record in an append-only
-hash chain. Records are exported as an evidence bundle that anyone can verify offline, without
-trusting the operator.
+[![PyPI](https://img.shields.io/pypi/v/sealedrun)](https://pypi.org/project/sealedrun/)
+[![npm](https://img.shields.io/npm/v/@sealedrun/core)](https://www.npmjs.com/package/@sealedrun/core)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![CI](https://github.com/sealedrun/sealedrun/actions/workflows/ci.yml/badge.svg)](https://github.com/sealedrun/sealedrun/actions/workflows/ci.yml)
+
+A tamper-evident, signed record of every step an AI agent takes, verifiable offline by anyone.
 
 ![Change one field of a record and the verifier refuses the bundle](docs/demo-tamper.gif)
 
 Change one field of one record and `python -m sealedrun` refuses the bundle. Reproduce it with
 `python scripts/demo_tamper.py` on `spec/examples/bundle.zip`.
 
-The signing keys live in the recorder, a separate process, not in the agent: the model and the
-agent code never hold them, so an agent cannot write or rewrite its own record. The SDKs and the
-MCP wrapper only report steps to the recorder; they carry no key. [TRUST.md](TRUST.md) states the
-deployment this depends on.
+Works with: MCP servers (HTTP proxy and stdio wrapper), OpenAI, Anthropic, Gemini and Ollama
+through the LLM proxy, OpenTelemetry GenAI spans, A2A agents, Python and TypeScript SDKs, and
+Claude Code through a plugin (`/plugin install sealedrun --marketplace sealedrun/sealedrun`, see
+[docs/claude-code.md](docs/claude-code.md)).
 
-Status: early development. 0.10.0 is for the day of an incident: one request exports every run
-in a time window as a single bundle, `python -m sealedrun --report` prints a one-page evidence
-report (also a tab in the Inspector), and [docs/INCIDENT-RESPONSE.md](docs/INCIDENT-RESPONSE.md)
-gives the four steps with their commands. 0.9.0 narrows what can be rewritten unseen: the chain head is
-anchored right after every human approval, and the verifier reports the records no witness has
-seen yet and how soon each approval was covered. 0.8.1 records the name and version each MCP server reports about
-itself (`sealedrun.mcp.server_info`) and adds an AIUC-1 evidence map and a Langfuse example.
-0.8.0 answers two more auditor questions: whether a required human
-approval was actually given before the step (verifier findings `approval.*`) and which system
-prompt was in force at each model call (`system_prompt_hash`). 0.7.0 records every channel of an agent: LLM proxy (OpenAI, Anthropic,
-Ollama and Gemini wire formats), decision models (OpenAI Decisions, OpenRouter Jev and Microsoft
-Decision-1 in the `systemone` format, with the verdict and the gate that acted on it in the record),
-MCP servers (HTTP proxy and stdio wrapper), A2A agents, self-reported steps from the SDKs and
-OpenTelemetry GenAI spans. Run heads are anchored by default in Sigstore's
-time-stamp authority (DigiCert as fallback, Rekor on request) and both verifiers check the receipts
-offline. Big runs export without payload bodies and stream to disk; the Inspector pages and
-searches runs and steps.
+## Try it
+
+```bash
+pip install sealedrun
+curl -LO https://raw.githubusercontent.com/sealedrun/sealedrun/main/spec/examples/bundle.zip
+python -m sealedrun bundle.zip                  # OK, or the first failing check and seq
+python -m sealedrun --report bundle.zip         # one-page evidence report
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.10.0   # recorder + Inspector
+```
+
+The signing keys live in the recorder, a separate process, not in the agent: the model and the
+agent code never hold them, so an agent cannot write or rewrite its own record. Only steps that
+pass through the recorder or an SDK are recorded; a channel that bypasses them leaves no record.
+[TRUST.md](TRUST.md) states the deployment this depends on.
+
+Status: early development, latest 0.10.0, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Why
 
@@ -156,6 +157,7 @@ print(report.complete, report.labels_sent_to_cloud)
 | `packages/sealedrun-ts/` | TypeScript verification library (`@sealedrun/core`), used by the web UI                      | Apache-2.0 |
 | `services/recorder/`     | FastAPI service: bundle upload and verification API, hosts the UI (proxy arrives in stage 1) | Apache-2.0 |
 | `apps/web/`              | Next.js UI: bundle inspector and verifier                                                    | Apache-2.0 |
+| `plugins/sealedrun/`     | Claude Code plugin: records tool calls, exports and verifies a run                           | Apache-2.0 |
 
 ## Install
 
@@ -270,7 +272,8 @@ tab lists live runs as they grow and has the Export buttons. Details in `CHANGEL
 
 Claude Code on a Pro/Max login needs no API key: mark the Anthropic upstream
 `client_auth: passthrough` and send the recorder token in its own header, so the login token
-reaches Anthropic and the recorder token stays behind the proxy.
+reaches Anthropic and the recorder token stays behind the proxy. The `sealedrun` plugin adds the
+tool calls to the same run and an export command: [docs/claude-code.md](docs/claude-code.md).
 
 ```bash
 export ANTHROPIC_BASE_URL=http://127.0.0.1:8080

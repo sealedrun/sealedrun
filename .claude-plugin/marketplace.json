@@ -1,0 +1,12 @@
+{
+  "name": "sealedrun",
+  "owner": { "name": "SealedRun", "email": "info@sealedrun.com" },
+  "description": "SealedRun: a tamper-evident, signed record of every step an AI agent takes.",
+  "plugins": [
+    {
+      "name": "sealedrun",
+      "source": "./plugins/sealedrun",
+      "description": "Records every Claude Code tool call as a signed SealedRun record and exports the run as a bundle anyone can verify offline."
+    }
+  ]
+}

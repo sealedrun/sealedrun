@@ -5,6 +5,16 @@ follows Semantic Versioning once 1.0.0 is reached.
 
 ## [Unreleased]
 
+### Added
+
+- Claude Code plugin `sealedrun` (`plugins/sealedrun/`, marketplace in `.claude-plugin/`): a
+  hook posts every tool call, failed ones included, to the recorder as a self-reported
+  `tool_call` on the run label the LLM proxy receives, so model and tool calls share one run;
+  it never blocks Claude Code. `/sealedrun:export` exports the latest run with that label and
+  verifies it offline. Install with `claude plugin marketplace add sealedrun/sealedrun` and
+  `claude plugin install sealedrun@sealedrun`; setup, what is sent and the limits are in
+  `docs/claude-code.md`.
+
 ### Changed
 
 - Dependencies: FastAPI 0.165 (floor `>=0.162.2`), SQLAlchemy 2.1.9, pydantic-settings 2.16.3, ruff 0.17.6, types-jsonschema 4.26.0.20261006; Next.js 16.4.6, React and React DOM 19.3.1, eslint-config-next 16.4.6, eslint-plugin-jsdoc 65.5.2, Prettier 3.10.1; base images node:22-alpine, python:3.12-slim-bookworm and postgres:17-alpine at current digests; GitHub Actions setup-uv 10.3.3, pnpm/action-setup 6.1.1, docker/login-action 4.8.0, gh-action-pypi-publish 1.14.3. Closes Dependabot #80-#92, #98, #99, #101, #102.

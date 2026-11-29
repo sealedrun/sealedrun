@@ -30,6 +30,7 @@ jobs:
           test "$(uv version --package sealedrun --short)" = "$tag"
           test "$(uv version --package sealedrun-recorder --short)" = "$tag"
           test "$(node -p "require('./packages/sealedrun-ts/package.json').version")" = "$tag"
+          test "$(node -p "require('./plugins/sealedrun/.claude-plugin/plugin.json').version")" = "$tag"
       - name: Build Python packages
         run: |
           uv build --package sealedrun --out-dir dist/sealedrun
