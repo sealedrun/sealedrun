@@ -11,7 +11,7 @@ and anyone verifies offline.
 
    ```bash
    docker run -d --name sealedrun -p 127.0.0.1:8080:8080 \
-     -e SEALEDRUN_API_TOKEN=change-me ghcr.io/sealedrun/sealedrun:0.10.0
+     -e SEALEDRUN_API_TOKEN=change-me ghcr.io/sealedrun/sealedrun:0.10.1
    ```
 
 2. Install the plugin from the SealedRun marketplace:

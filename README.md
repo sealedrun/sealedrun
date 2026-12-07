@@ -24,7 +24,7 @@ pip install sealedrun
 curl -LO https://raw.githubusercontent.com/sealedrun/sealedrun/main/spec/examples/bundle.zip
 python -m sealedrun bundle.zip                  # OK, or the first failing check and seq
 python -m sealedrun --report bundle.zip         # one-page evidence report
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.10.0   # recorder + Inspector
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.10.1   # recorder + Inspector
 ```
 
 The signing keys live in the recorder, a separate process, not in the agent: the model and the
@@ -32,7 +32,7 @@ agent code never hold them, so an agent cannot write or rewrite its own record. 
 pass through the recorder or an SDK are recorded; a channel that bypasses them leaves no record.
 [TRUST.md](TRUST.md) states the deployment this depends on.
 
-Status: early development, latest 0.10.0, see [CHANGELOG.md](CHANGELOG.md).
+Status: early development, latest 0.10.1, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Why
 
@@ -164,7 +164,7 @@ print(report.complete, report.labels_sent_to_cloud)
 ```bash
 pip install sealedrun              # Python library: write, read and verify records and bundles
 npm install @sealedrun/core        # TypeScript verifier, runs in Node.js and in the browser
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.10.0   # recorder + Inspector
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.10.1   # recorder + Inspector
 ```
 
 Releases are published from GitHub Actions through PyPI and npm trusted publishing; both registries

@@ -1,6 +1,6 @@
 {
   "name": "sealedrun",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Records every Claude Code tool call as a signed, hash-chained SealedRun record in your own recorder, next to the model calls its proxy sees.",
   "author": {
     "name": "SealedRun",

@@ -5,6 +5,10 @@ follows Semantic Versioning once 1.0.0 is reached.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-07
+
+Dependency and security update; the Claude Code plugin is the only new feature.
+
 ### Added
 
 - Claude Code plugin `sealedrun` (`plugins/sealedrun/`, marketplace in `.claude-plugin/`): a

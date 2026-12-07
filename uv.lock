@@ -3,8 +3,8 @@ revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.15' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version < '3.15' and platform_python_implementation == 'PyPy'",
 ]
 
@@ -1361,7 +1361,7 @@ wheels = [
 
 [[package]]
 name = "sealedrun"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "packages/sealedrun-py" }
 dependencies = [
     { name = "asn1crypto" },
@@ -1384,7 +1384,7 @@ requires-dist = [
 
 [[package]]
 name = "sealedrun-recorder"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "services/recorder" }
 dependencies = [
     { name = "fastapi" },
@@ -1410,7 +1410,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "sealedrun", editable = "packages/sealedrun-py" },
     { name = "sqlalchemy", specifier = ">=2.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.55.0" },
 ]
 
 [[package]]
