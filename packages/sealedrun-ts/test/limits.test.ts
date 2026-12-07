@@ -68,7 +68,7 @@ describe("bundle limits", () => {
       /entry exceeds/,
     );
   });
-  test("total size limit names both sizes", () => {
+  test("total size limit names both sizes, a forged size is refused", () => {
     expect(() => readBundle(bomb(2_000_000), { maxTotalBytes: 1_000_000 })).toThrow(
       /uncompressed size limit \(2 MB claimed, limit 1 MB\)/,
     );
@@ -77,7 +77,7 @@ describe("bundle limits", () => {
         maxEntryBytes: 2_000_000_000,
         maxTotalBytes: 1_000_000_000,
       }),
-    ).toThrow(/1\.19 GB claimed, limit 1 GB/);
+    ).toThrow(/malformed archive/);
   });
   test("manifest size limit", () => {
     const manifest = new Uint8Array(4 * 1024 * 1024 + 1).fill(32);

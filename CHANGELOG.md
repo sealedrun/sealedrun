@@ -18,6 +18,12 @@ follows Semantic Versioning once 1.0.0 is reached.
 ### Changed
 
 - Dependencies: FastAPI 0.165 (floor `>=0.162.2`), SQLAlchemy 2.1.9, pydantic-settings 2.16.3, ruff 0.17.6, types-jsonschema 4.26.0.20261006; Next.js 16.4.6, React and React DOM 19.3.1, eslint-config-next 16.4.6, eslint-plugin-jsdoc 65.5.2, Prettier 3.10.1; base images node:22-alpine, python:3.12-slim-bookworm and postgres:17-alpine at current digests; GitHub Actions setup-uv 10.3.3, pnpm/action-setup 6.1.1, docker/login-action 4.8.0, gh-action-pypi-publish 1.14.3. Closes Dependabot #80-#92, #98, #99, #101, #102.
+- Dependencies (2026-12-07): cryptography 51.0.1, Starlette 1.10.0, FastAPI 0.165.2, uvicorn 0.56.0, pydantic 2.14.4, SQLAlchemy 2.1.10, psycopg 3.3.9 (floor `>=3.3.9`), httpx 0.29.0, opentelemetry-proto 1.46.1, pytest 9.2.0, mypy 2.4.1; asn1js 4 and pkijs 4 (#108), Next.js 16.5.1, fflate 0.8.4, @noble/curves and @noble/hashes 2.5.0, lucide-react 1.88.0, vite 7.3.8 for the tests, pnpm 10.34.9; base images node:22-alpine and python:3.12-slim-bookworm at current digests; example lock files refreshed to sealedrun 0.10.0. Closes Dependabot #111-#114.
+- TypeScript verifier: with fflate 0.8.4 an archive whose directory claims a forged uncompressed size is refused as `bundle: malformed archive` before the size limit is checked. It was refused before as well, with the size-limit message.
+
+### Security
+
+- The locked dependencies and the container image no longer carry certifi 2026.7.22, which trusted a root whose intermediates were compromised (PYSEC-2026-4320, fixed by certifi 2026.11.20), nor opentelemetry-api 1.45.1, where a crafted `traceparent` header could stall the server (CVE-2026-126360, fixed by 1.46.1).
 
 ## [0.10.0] - 2026-11-11
 
