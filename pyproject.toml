@@ -16,12 +16,12 @@ sealedrun = { workspace = true }
 dev = [
   "pytest>=9.2.0",
   "pytest-cov>=6.0",
-  "ruff>=0.17.3",
-  "mypy>=2.4.1",
+  "ruff>=0.17.8",
+  "mypy>=2.5.0",
   "types-jsonschema>=4.26.0.20261006",
   "httpx>=0.29.0",
-  "types-pyyaml>=6.0.12.20261122",
-  "types-protobuf>=7.35.1.20261122",
+  "types-pyyaml>=6.0.12.20261217",
+  "types-protobuf>=7.37.0.20261218",
 ]
 
 [tool.ruff]
