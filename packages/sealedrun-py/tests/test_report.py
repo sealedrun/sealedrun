@@ -143,3 +143,29 @@ def test_report_strips_control_characters(
     text = render_report(evidence_report(bundle, verify_bundle(bundle), "00"))
     assert "\x1b" not in text
     assert text.count("\n  Result:") == 1
+
+
+def test_unverified_anchor_gives_no_witness_time() -> None:
+    report = json.loads((REPORTS / "unverified-anchor.json").read_text())
+    anchors = report["anchors"]
+    assert (anchors["count"], anchors["witness_verified"]) == (1, 0)
+    assert anchors["first"] is None and anchors["last"] is None
+    assert anchors["unverified"] == [
+        {
+            "run_id": "0192b3c4-5d6e-7f80-9a1b-0000000000f3",
+            "seq": 3,
+            "recorded_at": "2026-09-16T17:00:04.000Z",
+            "type": "other",
+            "witness": "https://witness.example",
+        }
+    ]
+    assert [f["check"] for f in report["findings"]] == ["time.after_export"]
+    text = (REPORTS / "unverified-anchor.txt").read_text()
+    assert "First witness time:   none: no anchor was verified against a witness" in text
+
+
+def test_verified_anchor_is_named_by_the_witness_time() -> None:
+    report = json.loads((REPORTS / "valid.json").read_text())
+    assert report["report_version"] == 2
+    assert report["anchors"]["first"]["witnessed_at"] == "2026-09-28T06:47:13.000Z"
+    assert report["anchors"]["unverified"] == []

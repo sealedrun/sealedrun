@@ -2,9 +2,11 @@
 
 Run from `packages/sealedrun-py`: `uv run python tests/make_anchor_coverage.py`. Every verifier
 must report the `expected` part of each case (SPEC 8.2): the records after the last
-witness-verified anchor, the anchor lag of each `human_approval`, and the `anchor.*` findings
-under the case's limit. The file carries its own throw-away trust list; the authority's keys are
-fresh on every run, which is fine because only the committed output is used.
+witness-verified anchor, the anchor lag of each `human_approval`, the `anchor.*` findings under
+the case's limit and the `time.after_witness` findings; a case with `expected.error` must fail
+with that check instead, and cases with `strict_witness` are verified in that mode. The file
+carries its own throw-away trust list; the authority's keys are fresh on every run, which is fine
+because only the committed output is used.
 """
 
 from __future__ import annotations
@@ -87,14 +89,18 @@ def _case(
     findings: list[tuple[str, int]] | None = None,
     limit: float | None = None,
     trusted: bool = True,
+    strict: bool = False,
+    error: str | None = None,
 ) -> dict[str, Any]:
     return {
         "name": name,
         "note": note,
         "trusted": trusted,
+        "strict_witness": strict,
         "max_approval_anchor_lag": limit,
         "records": run.records,
         "expected": {
+            "error": error,
             "unanchored_records": unanchored,
             "approval_anchors": [{"seq": seq, "lag_ms": lag} for seq, lag in approvals],
             "findings": [{"check": check, "seq": seq} for check, seq in findings or []],
@@ -212,6 +218,73 @@ def main() -> None:
             unanchored=2,
             approvals=[],
             limit=5,
+        ),
+        _case(
+            "records-dated-after-the-witness-time",
+            "the witness saw the head five hours before the time its records claim",
+            run().approval().anchor(-18_000_000),
+            unanchored=0,
+            approvals=[(1, -18_000_000)],
+            findings=[("time.after_witness", 0), ("time.after_witness", 1)],
+        ),
+        _case(
+            "skew-equal-to-the-allowance",
+            "a record 300 s ahead of the witness is within the allowance",
+            run().approval().anchor(-300_000),
+            unanchored=0,
+            approvals=[(1, -300_000)],
+        ),
+        _case(
+            "skew-over-the-allowance",
+            "301 s ahead is a finding; the record one second earlier is within the allowance",
+            run().approval().anchor(-301_000),
+            unanchored=0,
+            approvals=[(1, -301_000)],
+            findings=[("time.after_witness", 1)],
+        ),
+        _case(
+            "earliest-covering-witness-time-counts",
+            "a later anchor with an earlier witness time bounds the records before it as well",
+            run().approval().anchor(1000).step().anchor(-3_600_000),
+            unanchored=0,
+            approvals=[(1, 1000)],
+            findings=[("time.after_witness", seq) for seq in range(4)],
+        ),
+        _case(
+            "strict-verified-anchor",
+            "strict mode passes a run whose anchor a trusted witness signed",
+            run().step().anchor(1000),
+            unanchored=0,
+            approvals=[],
+            strict=True,
+        ),
+        _case(
+            "strict-no-anchor",
+            "strict mode fails a run without any anchor: a chain rebuilt without them",
+            run().step().end(),
+            unanchored=0,
+            approvals=[],
+            strict=True,
+            error="witness",
+        ),
+        _case(
+            "strict-untrusted-anchor",
+            "strict mode fails an anchor whose authority is not in the trust list",
+            run().step().anchor(1000),
+            unanchored=0,
+            approvals=[],
+            strict=True,
+            trusted=False,
+            error="witness",
+        ),
+        _case(
+            "strict-record-after-the-witness-time",
+            "strict mode fails on the first record dated after the witness saw it",
+            run().approval().anchor(-18_000_000),
+            unanchored=0,
+            approvals=[],
+            strict=True,
+            error="time.after_witness",
         ),
     ]
     document = {

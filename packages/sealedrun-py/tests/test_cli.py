@@ -166,3 +166,16 @@ def test_cli_reports_the_unanchored_tail_and_approval_lag(
     ) in out
 
     assert main([str(BUNDLES / "valid.zip"), "--max-approval-lag", "x"]) == 2
+
+
+def test_cli_strict_witness_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    reports = SCHEMA_DIR.parent / "vectors" / "report"
+    assert main(["--strict-witness", str(BUNDLES / "valid.zip")]) == 0
+    capsys.readouterr()
+    unverified = str(reports / "unverified-anchor.zip")
+    assert main([unverified]) == 0
+    assert "seq 3 time.after_export: occurred_at is 14404.000 s" in capsys.readouterr().out
+    assert main(["--strict-witness", unverified]) == 1
+    assert "FAIL witness:" in capsys.readouterr().out
+    assert main(["--strict-witness", str(BUNDLES / "window-label.zip")]) == 1
+    assert "run has no witness-verified anchor" in capsys.readouterr().out

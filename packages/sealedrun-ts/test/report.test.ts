@@ -39,6 +39,27 @@ describe("evidence report", () => {
     expect(renderReport(report)).toBe(text(REPORTS, `${c.name}.txt`));
   });
 
+  test("an unverified anchor gives no witness time and is listed apart", async () => {
+    const data = bytes(REPORTS, "unverified-anchor.zip");
+    const bundle = readBundle(data);
+    const report = evidenceReport(bundle, await verifyBundleAsync(bundle), fileSha256(data));
+    expect(report.report_version).toBe(2);
+    expect([report.anchors.first, report.anchors.last]).toEqual([null, null]);
+    expect(report.anchors.unverified).toEqual([
+      {
+        run_id: "0192b3c4-5d6e-7f80-9a1b-0000000000f3",
+        seq: 3,
+        recorded_at: "2026-09-16T17:00:04.000Z",
+        type: "other",
+        witness: "https://witness.example",
+      },
+    ]);
+    expect(report.findings.map((f) => f.check)).toEqual(["time.after_export"]);
+    await expect(verifyBundleAsync(bundle, { strictWitness: true })).rejects.toMatchObject({
+      check: "witness",
+    });
+  });
+
   test("file digest is the SHA-256 of the archive in hex", () => {
     expect(fileSha256(new TextEncoder().encode("abc"))).toBe(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",

@@ -6,6 +6,7 @@ import { VerificationError } from "./errors.js";
 import { type HashAlg, isHashAlg, payloadDigest } from "./hashing.js";
 import { assertDelegation, assertManifest, assertRecord } from "./structure.js";
 import { checkHash, checkSignatures, DOMAIN_MANIFEST } from "./signing.js";
+import { parseTimestamp } from "./time.js";
 import type { SealedRunRecord, Delegation, Manifest, ManifestQuery } from "./types.js";
 import {
   applyWitnesses,
@@ -63,10 +64,12 @@ export interface VerifyBundleOptions {
 
 /**
  * {@link verifyBundle}, then the anchor receipts of every run against the witness trust list
- * (SPEC 8.4), filling `anchorsWitnessVerified`, `unanchoredRecords` and `approvalAnchors` in
- * each run report.
+ * (SPEC 8.4), filling `anchorsWitnessVerified`, `anchorChecks`, `unanchoredRecords` and
+ * `approvalAnchors` in each run report. Under `strictWitness` every run in the bundle needs a
+ * witness-verified anchor of its own.
  *
- * @throws VerificationError as {@link verifyBundle}, plus check `witness` under `strictWitness`.
+ * @throws VerificationError as {@link verifyBundle}, plus check `witness` or
+ * `time.after_witness` under `strictWitness`.
  */
 export async function verifyBundleAsync(
   bundle: Bundle,
@@ -304,9 +307,16 @@ export function verifyBundle(bundle: Bundle, options: VerifyBundleOptions = {}):
       "payload bodies present although the manifest says omitted",
     );
   }
+  let exportedAt: number;
+  try {
+    exportedAt = parseTimestamp(manifest.created_at);
+  } catch {
+    throw new VerificationError("manifest", "created_at is not a SPEC 3 timestamp");
+  }
   const runs = manifest.runs.map((entry) => {
     const records = bundle.runs.get(entry.run_id) ?? [];
     const report = verifyRun(records, bundle.delegations, {
+      exportedAt,
       ...(omitted ? {} : { payloads: bundle.payloads }),
       ...(entry.first_seq > 0 ? { expectedPrevHash: entry.first_hash } : {}),
       ...(options.strictScope ? { strictScope: true } : {}),

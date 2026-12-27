@@ -6,7 +6,7 @@ import type { VerificationError } from "./errors.js";
 import type { ManifestQuery } from "./types.js";
 
 /** Version of the report layout; raised when a field changes meaning. */
-export const REPORT_VERSION = 1;
+export const REPORT_VERSION = 2;
 
 const TRUST_URL = "https://github.com/sealedrun/sealedrun/blob/main/TRUST.md";
 const LIMITS =
@@ -15,9 +15,18 @@ const LIMITS =
   "a recorded step was right to take. A principal that is not confirmed means the bundle " +
   `is consistent, not that it comes from the party you expect. See ${TRUST_URL}`;
 
-/** An anchor record as the report names it: when it was recorded, its kind and its witness. */
+/** A witness-verified anchor as the report names it: the time its witness attests, its kind and its witness. */
 export interface ReportAnchor {
-  at: string;
+  witnessed_at: string;
+  type: Json;
+  witness: Json;
+}
+
+/** An anchor whose receipt did not verify; its time is the recorder's own. */
+export interface UnverifiedAnchor {
+  run_id: string;
+  seq: number;
+  recorded_at: string;
   type: Json;
   witness: Json;
 }
@@ -72,6 +81,7 @@ export interface EvidenceReport {
     witness_verified: number;
     first: ReportAnchor | null;
     last: ReportAnchor | null;
+    unverified: UnverifiedAnchor[];
     unanchored_records: number;
   };
   approvals: {
@@ -109,8 +119,10 @@ export function fileSha256(data: Uint8Array): string {
  *
  * @remarks
  * Pass the result of `verifyBundleAsync` so that the witness figures are filled; after the
- * synchronous `verifyBundle` no anchor counts as verified. Times are the recorder's
- * `occurred_at`; an anchor's time is that of its anchor record.
+ * synchronous `verifyBundle` no anchor counts as verified. Record times are the recorder's
+ * `occurred_at`. The first and last anchor are taken from the witness-verified anchors only and
+ * carry the time the witness attests; an anchor whose receipt did not verify is listed under
+ * `unverified` with the recorder's time, which nothing outside confirms.
  *
  * @param sha256Hex - Digest of the archive file as received, from {@link fileSha256}.
  */
@@ -124,6 +136,7 @@ export function evidenceReport(
   const approvals: EvidenceReport["approvals"] = [];
   const findings: EvidenceReport["findings"] = [];
   const anchors: ReportAnchor[] = [];
+  const unverified: UnverifiedAnchor[] = [];
   for (const run of verified.runs) {
     const records = bundle.runs.get(run.runId) ?? [];
     const times = records.map((r) => r.occurred_at).sort();
@@ -143,6 +156,7 @@ export function evidenceReport(
       unanchored_records: run.unanchoredRecords,
     });
     const lags = new Map(run.approvalAnchors.map((a) => [a.seq, a.lagMs]));
+    const witnessed = new Map(run.anchorChecks.map((c) => [c.seq, c.witnessedAt]));
     for (const record of records) {
       if (record.kind === "human_approval") {
         approvals.push({
@@ -155,18 +169,26 @@ export function evidenceReport(
         });
       } else if (record.kind === "anchor") {
         const anchor = record.extensions?.["sealedrun.anchor"];
-        anchors.push({
-          at: record.occurred_at,
-          type: anchor?.type ?? null,
-          witness: anchor?.witness ?? null,
-        });
+        const named = { type: anchor?.type ?? null, witness: anchor?.witness ?? null };
+        const seenAt = witnessed.get(record.seq) ?? null;
+        if (seenAt !== null) anchors.push({ witnessed_at: seenAt, ...named });
+        else {
+          unverified.push({
+            run_id: run.runId,
+            seq: record.seq,
+            recorded_at: record.occurred_at,
+            ...named,
+          });
+        }
       }
     }
     for (const f of run.findings) {
       findings.push({ run_id: run.runId, seq: f.seq, check: f.check, reason: f.reason });
     }
   }
-  anchors.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  anchors.sort((a, b) =>
+    a.witnessed_at < b.witnessed_at ? -1 : a.witnessed_at > b.witnessed_at ? 1 : 0,
+  );
   const sum = (pick: (run: ReportRun) => number) => runs.reduce((n, run) => n + pick(run), 0);
   const firsts = runs.map((r) => r.first_record_at).sort();
   const lasts = runs.map((r) => r.last_record_at).sort();
@@ -198,6 +220,7 @@ export function evidenceReport(
       witness_verified: sum((r) => r.witness_verified),
       first: anchors[0] ?? null,
       last: anchors[anchors.length - 1] ?? null,
+      unverified,
       unanchored_records: sum((r) => r.unanchored_records),
     },
     approvals,
@@ -233,10 +256,18 @@ const plain = (value: unknown): string =>
 
 const row = (label: string, value: unknown): string => `  ${`${label}:`.padEnd(22)}${plain(value)}`;
 
+const named = (anchor: { type: Json; witness: Json }): string =>
+  `${plain(anchor.type)}, ${anchor.witness ? plain(anchor.witness) : "witness not named"}`;
+
 const anchorLine = (anchor: ReportAnchor | null): string =>
   anchor === null
-    ? "none"
-    : `${anchor.at} (${plain(anchor.type)}, ${anchor.witness ? plain(anchor.witness) : "witness not named"})`;
+    ? "none: no anchor was verified against a witness"
+    : `${anchor.witnessed_at} (${named(anchor)})`;
+
+const unverifiedLine = (count: number): string =>
+  count === 0
+    ? "0 anchor records"
+    : `${count} anchor record(s) that no trusted witness confirmed; the times below are the recorder's own`;
 
 /** Breaks text at spaces into indented lines of at most `width` characters where it can. */
 function wrap(text: string, width = 76): string[] {
@@ -330,12 +361,17 @@ export function renderReport(report: EvidenceReport | FailureReport): string {
     "Anchors (what an outside witness saw)",
     row("Anchor records", String(anchors.count)),
     row("Witness verified", `${anchors.witness_verified} of ${anchors.count}`),
-    row("First anchor", anchorLine(anchors.first)),
-    row("Last anchor", anchorLine(anchors.last)),
+    row("First witness time", anchorLine(anchors.first)),
+    row("Last witness time", anchorLine(anchors.last)),
     row("Not anchored", `${anchors.unanchored_records} records after the last verified anchor`),
-    "",
-    `Human approvals: ${report.approvals.length}`,
+    row("Not verified", unverifiedLine(anchors.unverified.length)),
   );
+  for (const a of anchors.unverified) {
+    lines.push(
+      plain(`    run ${a.run_id} seq ${a.seq} recorded at ${a.recorded_at} (${named(a)})`),
+    );
+  }
+  lines.push("", `Human approvals: ${report.approvals.length}`);
   for (const approval of report.approvals) {
     const seen =
       approval.anchor_lag_ms === null

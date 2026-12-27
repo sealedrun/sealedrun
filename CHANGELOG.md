@@ -5,6 +5,26 @@ follows Semantic Versioning once 1.0.0 is reached.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-27
+
+Three corrections to what the verifier and the evidence report claim about anchors. All three
+need a party that holds the Agent keys; edits to records, chain links, signatures, digests and
+payloads were and are rejected.
+
+### Security
+
+- Evidence report: "First anchor" and "Last anchor" took their time from the anchor record, which is the recorder's clock, and included anchors whose receipt did not verify. A bundle with one anchor carrying a junk token dated hours ahead showed "Witness verified: 0 of 1" next to a first and last anchor time. The rows are now "First witness time" and "Last witness time", come from witness-verified anchors only and carry the time the witness attests; anchors that did not verify are listed under "Not verified" with the note that their time is the recorder's own. Report data: `anchors.first` / `anchors.last` carry `witnessed_at` instead of `at`, `anchors.unverified` is new, `report_version` is 2. Run reports gain `anchor_checks` / `anchorChecks`.
+- Strict witness mode (`strict_witness` / `strictWitness`) failed only on an anchor that was present and did not verify. A chain rebuilt without its anchor records passed it. It now also fails with check `witness` on a run without a single witness-verified anchor, and with check `time.after_witness` on a record dated after the time a witness saw it. This changes behaviour for callers that already pass the option: a run that has no anchor yet, or a slice exported without one, no longer passes strict mode. The Python command line gains `--strict-witness`.
+- Record times were compared with the delegation window only. New findings, neither of which fails verification by default: `time.after_witness` for a record whose `occurred_at` is more than 300 seconds after the earliest witness time of an anchor that covers it, and `time.after_export` for one more than 300 seconds after the bundle's `created_at`. `verify_run` takes `exported_at` / `exportedAt`; bundle verification passes the manifest `created_at`, and a `created_at` that is not a SPEC 3 timestamp fails with check `manifest`. SPEC 8.2 defines the allowance and the strict witness mode; TRUST.md no longer says that anchor times are later than the records they cover without a check behind it, and has a row for anchors removed from a run.
+- Vectors: `anchors/coverage.json` gains cases for records dated after the witness time, the allowance boundary and the strict mode (`strict_witness`, `expected.error`); `report/unverified-anchor.zip` with its report; all reports regenerated at `report_version` 2.
+
+### Changed
+
+- `docker-compose.yml` names the release image (`ghcr.io/sealedrun/sealedrun:0.11.0`) instead of `latest`, so a compose file from a release starts that release; the release workflow fails when the tag and this line differ.
+- CI and the release workflow audit both lock files (`pip-audit` 2.10.1 over the exported `uv.lock`, `pnpm audit` over `pnpm-lock.yaml`) in a shared `audit` workflow; the image build and the PyPI and npm publication wait for it. Two minimatch advisories that reach only the linter are listed as exceptions in `pnpm-workspace.yaml` with a review date.
+
+- Dependencies (2026-12-27): FastAPI 0.169.0 (floor `>=0.169.0`), Starlette 1.11.2, uvicorn 0.58.0 (floor `>=0.58.0`), psycopg 3.3.11 (floor `>=3.3.11`), opentelemetry-proto 1.46.2, protobuf 7.37.1, python-multipart 0.0.37, mypy 2.5.0, ruff 0.17.8; @noble/post-quantum 0.8.1, @noble/curves 2.5.2, @noble/hashes 2.5.1, Next.js 16.5.3, lucide-react 1.96.0, postcss 8.5.35, typescript-eslint 8.77.0, eslint-plugin-jsdoc 65.10.4, Prettier 3.10.3; base images node:22-alpine, python:3.12-slim-bookworm and postgres:17-alpine at current digests; GitHub Actions setup-uv 10.4.2, setup-node 7.2.0; example lock files refreshed. Closes Dependabot #118-#126, except the Vite 8 part of #126.
+
 ## [0.10.1] - 2026-12-07
 
 Dependency and security update; the Claude Code plugin is the only new feature.

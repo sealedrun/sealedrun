@@ -15,7 +15,7 @@ from typing import Any, BinaryIO
 from sealedrun.bundle import Bundle, BundleReport
 from sealedrun.errors import VerificationError
 
-REPORT_VERSION = 1
+REPORT_VERSION = 2
 TRUST_URL = "https://github.com/sealedrun/sealedrun/blob/main/TRUST.md"
 LIMITS = (
     "This report restates what the verifier checked in the bundle. It does not show that the "
@@ -34,7 +34,7 @@ def file_sha256(source: BinaryIO | bytes) -> str:
     if isinstance(source, bytes):
         return hashlib.sha256(source).hexdigest()
     source.seek(0)
-    digest = hashlib.file_digest(source, "sha256").hexdigest()  # type: ignore[arg-type]
+    digest: str = hashlib.file_digest(source, "sha256").hexdigest()  # type: ignore[call-overload]
     source.seek(0)
     return digest
 
@@ -42,14 +42,17 @@ def file_sha256(source: BinaryIO | bytes) -> str:
 def evidence_report(bundle: Bundle, verified: BundleReport, sha256: str) -> dict[str, Any]:
     """Build the report of a bundle that passed `verify_bundle`.
 
-    `sha256` is the digest of the archive file as received (`file_sha256`). Times are the
-    recorder's `occurred_at`; an anchor's time is that of its anchor record.
+    `sha256` is the digest of the archive file as received (`file_sha256`). Record times are
+    the recorder's `occurred_at`. The first and last anchor are taken from the witness-verified
+    anchors only and carry the time the witness attests; an anchor whose receipt did not verify
+    is listed under `unverified` with the recorder's time, which nothing outside confirms.
     """
     manifest = bundle.manifest
     runs = []
     approvals = []
     findings: list[dict[str, Any]] = []
     anchors = []
+    unverified = []
     for run in verified.runs:
         records = bundle.runs[run.run_id]
         times = [r["occurred_at"] for r in records]
@@ -72,6 +75,7 @@ def evidence_report(bundle: Bundle, verified: BundleReport, sha256: str) -> dict
             }
         )
         lags = {a.seq: a.lag_ms for a in run.approval_anchors}
+        witnessed = {c.seq: c.witnessed_at for c in run.anchor_checks}
         for record in records:
             extensions = record.get("extensions", {})
             if record["kind"] == "human_approval":
@@ -87,18 +91,24 @@ def evidence_report(bundle: Bundle, verified: BundleReport, sha256: str) -> dict
                 )
             elif record["kind"] == "anchor":
                 anchor = extensions["sealedrun.anchor"]
-                anchors.append(
-                    {
-                        "at": record["occurred_at"],
-                        "type": anchor["type"],
-                        "witness": anchor.get("witness"),
-                    }
-                )
+                named = {"type": anchor["type"], "witness": anchor.get("witness")}
+                seen_at = witnessed.get(record["seq"])
+                if seen_at is not None:
+                    anchors.append({"witnessed_at": seen_at, **named})
+                else:
+                    unverified.append(
+                        {
+                            "run_id": run.run_id,
+                            "seq": record["seq"],
+                            "recorded_at": record["occurred_at"],
+                            **named,
+                        }
+                    )
         findings.extend(
             {"run_id": run.run_id, "seq": f.seq, "check": f.check, "reason": f.reason}
             for f in run.findings
         )
-    anchors.sort(key=lambda a: a["at"])
+    anchors.sort(key=lambda a: a["witnessed_at"])
     outside = sum(verified.outside_window.values()) if verified.query is not None else None
     return {
         "report_version": REPORT_VERSION,
@@ -128,6 +138,7 @@ def evidence_report(bundle: Bundle, verified: BundleReport, sha256: str) -> dict
             "witness_verified": sum(r["witness_verified"] for r in runs),
             "first": anchors[0] if anchors else None,
             "last": anchors[-1] if anchors else None,
+            "unverified": unverified,
             "unanchored_records": sum(r["unanchored_records"] for r in runs),
         },
         "approvals": approvals,
@@ -166,8 +177,12 @@ def _row(label: str, value: Any) -> str:
 
 def _anchor(anchor: dict[str, Any] | None) -> str:
     if anchor is None:
-        return "none"
-    return f"{anchor['at']} ({anchor['type']}, {anchor['witness'] or 'witness not named'})"
+        return "none: no anchor was verified against a witness"
+    return f"{anchor['witnessed_at']} ({_named(anchor)})"
+
+
+def _named(anchor: dict[str, Any]) -> str:
+    return f"{anchor['type']}, {anchor['witness'] or 'witness not named'}"
 
 
 def render_report(report: dict[str, Any]) -> str:
@@ -247,15 +262,19 @@ def render_report(report: dict[str, Any]) -> str:
         "Anchors (what an outside witness saw)",
         _row("Anchor records", anchors["count"]),
         _row("Witness verified", f"{anchors['witness_verified']} of {anchors['count']}"),
-        _row("First anchor", _anchor(anchors["first"])),
-        _row("Last anchor", _anchor(anchors["last"])),
+        _row("First witness time", _anchor(anchors["first"])),
+        _row("Last witness time", _anchor(anchors["last"])),
         _row(
             "Not anchored",
             f"{anchors['unanchored_records']} records after the last verified anchor",
         ),
-        "",
-        f"Human approvals: {len(report['approvals'])}",
+        _row("Not verified", _unverified(len(anchors["unverified"]))),
     ]
+    lines += [
+        _plain(f"    run {a['run_id']} seq {a['seq']} recorded at {a['recorded_at']} ({_named(a)})")
+        for a in anchors["unverified"]
+    ]
+    lines += ["", f"Human approvals: {len(report['approvals'])}"]
     for approval in report["approvals"]:
         lag = approval["anchor_lag_ms"]
         seen = (
@@ -286,6 +305,15 @@ def render_report(report: dict[str, Any]) -> str:
         )
     lines += ["", "Limits", *_wrap(report["limits"]), ""]
     return "\n".join(lines)
+
+
+def _unverified(count: int) -> str:
+    if count == 0:
+        return "0 anchor records"
+    return (
+        f"{count} anchor record(s) that no trusted witness confirmed; "
+        "the times below are the recorder's own"
+    )
 
 
 def _wrap(text: str, width: int = 76) -> list[str]:

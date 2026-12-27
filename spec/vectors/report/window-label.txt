@@ -29,9 +29,10 @@ What the bundle covers
 Anchors (what an outside witness saw)
   Anchor records:       0
   Witness verified:     0 of 0
-  First anchor:         none
-  Last anchor:          none
+  First witness time:   none: no anchor was verified against a witness
+  Last witness time:    none: no anchor was verified against a witness
   Not anchored:         6 records after the last verified anchor
+  Not verified:         0 anchor records
 
 Human approvals: 0
 

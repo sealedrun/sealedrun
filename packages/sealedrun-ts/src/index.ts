@@ -1,5 +1,5 @@
 /** Version of this package, not of the specification. */
-export const VERSION = "0.10.1";
+export const VERSION = "0.11.0";
 
 export { canonicalize, canonicalBytes, type Json } from "./canonical.js";
 export { b64urlDecode, b64urlEncode, hexDecode, hexEncode } from "./encoding.js";
@@ -52,6 +52,7 @@ export {
   type FailureReport,
   type ReportAnchor,
   type ReportRun,
+  type UnverifiedAnchor,
   REPORT_VERSION,
   evidenceReport,
   failureReport,
@@ -68,9 +69,11 @@ export type {
   Target,
 } from "./types.js";
 export {
+  type AnchorCheck,
   anchorCoverage,
   applyWitnesses,
   type ApprovalAnchor,
+  CLOCK_SKEW_SECONDS,
   checkParentLinks,
   type ParentLink,
   parentOf,

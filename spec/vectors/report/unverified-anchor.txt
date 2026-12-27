@@ -1,0 +1,50 @@
+SealedRun evidence report
+=========================
+
+Verification
+  Result:               PASSED: every hash, signature and chain link in the bundle was checked
+  Principal:            RL4kl7Eo-pUoUstDQsoKqvchhSBdrnPsotWz7lxUAig
+  Principal identity:   NOT CONFIRMED: the verifier was given no trusted principal to compare with
+  Manifest signed by:   exporter key only
+  Payload bodies:       included and checked against the records
+
+Bundle
+  File SHA-256:         96fe6ff83c9af526a9a4382f29b42bc6badfefe62b3cd9ebe43150056416c68a
+  Bundle id:            0192b3c4-5d6e-7f80-9a1b-0000000000b3
+  Created:              2026-09-16T13:00:00.000Z
+  Exported by:          sealedrun-vectors/0.1.0, agent NPr0SAMv-L7Pdgv2GhNDNqi-UPsfW-Ntd4K4j1C8CKw
+
+What the exporter was asked for
+  No query: the bundle was not exported by a time window.
+
+What the bundle covers
+  Runs:                 1 (0 ended, 1 open)
+  Records:              4
+  First record:         2026-09-16T12:00:01.000Z
+  Last record:          2026-09-16T17:00:04.000Z
+
+Anchors (what an outside witness saw)
+  Anchor records:       1
+  Witness verified:     0 of 1
+  First witness time:   none: no anchor was verified against a witness
+  Last witness time:    none: no anchor was verified against a witness
+  Not anchored:         3 records after the last verified anchor
+  Not verified:         1 anchor record(s) that no trusted witness confirmed; the times below are the recorder's own
+    run 0192b3c4-5d6e-7f80-9a1b-0000000000f3 seq 3 recorded at 2026-09-16T17:00:04.000Z (other, https://witness.example)
+
+Human approvals: 1
+  run 0192b3c4-5d6e-7f80-9a1b-0000000000f3 seq 2 at 2026-09-16T12:00:03.000Z: granted by jane.doe@example.com; no verified anchor covers it
+
+Findings: 1
+  run 0192b3c4-5d6e-7f80-9a1b-0000000000f3 seq 3 time.after_export: occurred_at is 14404.000 s after the bundle's created_at, allowance 300 s
+
+Runs
+  0192b3c4-5d6e-7f80-9a1b-0000000000f3 label billing-agent: 4 records, 2026-09-16T12:00:01.000Z to 2026-09-16T17:00:04.000Z, open
+
+Limits
+  This report restates what the verifier checked in the bundle. It does not
+  show that the recorder saw every action of the agent, that no run was left
+  out of the export, or that a recorded step was right to take. A principal
+  that is not confirmed means the bundle is consistent, not that it comes from
+  the party you expect. See
+  https://github.com/sealedrun/sealedrun/blob/main/TRUST.md

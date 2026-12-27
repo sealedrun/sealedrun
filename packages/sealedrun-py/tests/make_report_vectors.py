@@ -4,8 +4,10 @@ Run from `packages/sealedrun-py`: `uv run python tests/make_report_vectors.py`. 
 names each bundle and the trusted principals to verify it with; `<name>.json` is the report
 data and `<name>.txt` its text. `incident.zip` is built here: an export by window and label
 with a granted approval, a step outside the delegation's scope, a step without the approval
-its policy required and an anchor no trusted witness signed. Its signatures are fresh on every
-run, which is fine because only the committed output is used.
+its policy required and an anchor no trusted witness signed. `unverified-anchor.zip` is built
+here too: its only anchor carries a receipt no witness signed and a time five hours ahead, later
+than the bundle's `created_at`. Signatures are fresh on every run, which is fine because only the
+committed output is used.
 """
 
 from __future__ import annotations
@@ -140,9 +142,65 @@ def _incident() -> bytes:
     return out.getvalue()
 
 
+def _unverified_anchor() -> bytes:
+    delegation = create_delegation(
+        seeded(b"principal-"),
+        seeded(b"agent-").public,
+        not_before=START - timedelta(days=1),
+        not_after=START + timedelta(days=3650),
+        agent_name="billing-agent",
+        delegation_id=PREFIX + "0000000000c3",
+    )
+    clock = Clock(START)
+    writer = RunWriter(
+        seeded(b"agent-"),
+        delegation,
+        run_id=PREFIX + "0000000000f3",
+        clock=clock,
+        id_factory=_ids(0x440),
+    )
+    writer.start(extensions={"sealedrun.proxy": {"run_label": LABEL}})
+    writer.append("tool_call", target=ADD)
+    writer.append(
+        "human_approval",
+        actor={"type": "human", "id": "jane.doe@example.com"},
+        target=MAIL,
+        extensions={"sealedrun.approval": {"decision": "granted"}},
+    )
+    clock.current += timedelta(hours=5)
+    writer.append(
+        "anchor",
+        target={"type": "witness", "name": "witness.example"},
+        extensions={
+            "sealedrun.anchor": {
+                "type": "other",
+                "anchored_hash": writer.head,
+                "anchored_seq": 2,
+                "receipt": {"digest": writer.head, "token": "bm90IGEgdG9rZW4"},
+                "witness": "https://witness.example",
+            }
+        },
+    )
+    receipt = writer.records[-1]["extensions"]["sealedrun.anchor"]["receipt"]
+    out = io.BytesIO()
+    write_bundle(
+        out,
+        exporter=seeded(b"agent-"),
+        software="sealedrun-vectors/0.1.0",
+        delegations=[delegation],
+        runs=[writer.records],
+        payloads={},
+        anchors={writer.records[-1]["record_id"]: receipt},
+        bundle_id=PREFIX + "0000000000b3",
+        created_at="2026-09-16T13:00:00.000Z",
+    )
+    return out.getvalue()
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     (OUT / "incident.zip").write_bytes(_incident())
+    (OUT / "unverified-anchor.zip").write_bytes(_unverified_anchor())
     keys = json.loads((VECTORS / "keys.json").read_text())
     cases = [
         {
@@ -157,6 +215,7 @@ def main() -> None:
             "bundle": "incident.zip",
             "trusted_principals": [seeded(b"principal-").public.kid],
         },
+        {"name": "unverified-anchor", "bundle": "unverified-anchor.zip"},
     ]
     for case in cases:
         data = (OUT / case["bundle"]).read_bytes()

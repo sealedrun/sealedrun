@@ -1,17 +1,18 @@
 {
   "anchors": {
     "count": 1,
-    "first": {
-      "at": "2026-09-16T12:00:05.000Z",
-      "type": "other",
-      "witness": "https://witness.example"
-    },
-    "last": {
-      "at": "2026-09-16T12:00:05.000Z",
-      "type": "other",
-      "witness": "https://witness.example"
-    },
+    "first": null,
+    "last": null,
     "unanchored_records": 10,
+    "unverified": [
+      {
+        "recorded_at": "2026-09-16T12:00:05.000Z",
+        "run_id": "0192b3c4-5d6e-7f80-9a1b-0000000000f1",
+        "seq": 4,
+        "type": "other",
+        "witness": "https://witness.example"
+      }
+    ],
     "witness_verified": 0
   },
   "approvals": [
@@ -42,7 +43,7 @@
     "runs": 2,
     "runs_complete": 1
   },
-  "file_sha256": "95cf5edc2f879b1343ff870455d161586040eca0ed4eb801bbd06a9755ab24e2",
+  "file_sha256": "46052776d2c303c99897f84f7dc3ed451bed9fd4168583deb59772f94739612a",
   "findings": [
     {
       "check": "scope.target",
@@ -64,7 +65,7 @@
     "since": "2026-09-16T12:00:04.000Z",
     "until": "2026-09-16T12:20:00.000Z"
   },
-  "report_version": 1,
+  "report_version": 2,
   "result": "passed",
   "runs": [
     {

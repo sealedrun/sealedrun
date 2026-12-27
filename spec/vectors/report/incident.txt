@@ -9,7 +9,7 @@ Verification
   Payload bodies:       included and checked against the records
 
 Bundle
-  File SHA-256:         95cf5edc2f879b1343ff870455d161586040eca0ed4eb801bbd06a9755ab24e2
+  File SHA-256:         46052776d2c303c99897f84f7dc3ed451bed9fd4168583deb59772f94739612a
   Bundle id:            0192b3c4-5d6e-7f80-9a1b-0000000000b2
   Created:              2026-09-16T13:00:00.000Z
   Exported by:          sealedrun-vectors/0.1.0, agent NPr0SAMv-L7Pdgv2GhNDNqi-UPsfW-Ntd4K4j1C8CKw
@@ -29,9 +29,11 @@ What the bundle covers
 Anchors (what an outside witness saw)
   Anchor records:       1
   Witness verified:     0 of 1
-  First anchor:         2026-09-16T12:00:05.000Z (other, https://witness.example)
-  Last anchor:          2026-09-16T12:00:05.000Z (other, https://witness.example)
+  First witness time:   none: no anchor was verified against a witness
+  Last witness time:    none: no anchor was verified against a witness
   Not anchored:         10 records after the last verified anchor
+  Not verified:         1 anchor record(s) that no trusted witness confirmed; the times below are the recorder's own
+    run 0192b3c4-5d6e-7f80-9a1b-0000000000f1 seq 4 recorded at 2026-09-16T12:00:05.000Z (other, https://witness.example)
 
 Human approvals: 1
   run 0192b3c4-5d6e-7f80-9a1b-0000000000f1 seq 2 at 2026-09-16T12:00:03.000Z: granted by jane.doe@example.com; no verified anchor covers it

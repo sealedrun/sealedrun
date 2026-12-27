@@ -86,13 +86,18 @@ python -m sealedrun --report evidence.zip <principal id> > report.txt
 `report.txt` states the result, the window you asked for, the period and the number of runs
 and records, what an outside witness saw, each human approval with who gave it, the findings
 and the SHA-256 of the file. The Inspector shows the same text under "Report". Attach it, with
-the archive or its digest, to the notice or the claim. Read three lines before you send it:
+the archive or its digest, to the notice or the claim. Read four lines before you send it:
 
 - `Principal identity`: `NOT CONFIRMED` means you verified without the id you wrote down beforehand.
 - `Not anchored`: records after the last witness-verified anchor. A person holding the
   recorder's keys could have rewritten those, and only those.
-- `Findings`: steps outside the delegation's scope, or run without the approval their policy
-  required. They do not break integrity; they are what the reader will ask about.
+- `First witness time`, `Last witness time`: times the witnesses attest, taken from verified
+  anchors only. `Not verified` lists the anchors no trusted witness confirmed; their times are
+  the recorder's own and prove nothing. Add `--strict-witness` to make the command fail when a
+  run has no verified anchor.
+- `Findings`: steps outside the delegation's scope, steps run without the approval their policy
+  required, or records dated after the export or after a witness saw them. They do not break
+  integrity; they are what the reader will ask about.
 
 Deadlines the page is usually needed for. Check the text that applies to you; national rules
 and your supervisor's templates add to these.

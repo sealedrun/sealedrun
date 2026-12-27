@@ -1,11 +1,13 @@
-"""Command line: `python -m sealedrun [--report [--json]] [--strict-scope] <bundle.zip> [id ...]`.
+"""Command line: `python -m sealedrun [--report [--json]] [--strict-...] <bundle.zip> [id ...]`.
 
 Prints the time window of a bundle exported by one (SPEC 13.1), then one line per run with the
 counts a relying party asks about, including how many anchors
 verified against a witness in the shipped trust list, then one line per record outside the
 delegation's scope (SPEC 6.5). Exits 1 on a failed check, and with `--strict-scope` on the first
 scope finding as well; `--strict-approval` does the same for a step that ran without the human
-approval its policy required (SPEC 6.6).
+approval its policy required (SPEC 6.6). `--strict-witness` exits 1 on an anchor that does not
+verify, on a run without a witness-verified anchor and on a record dated after the time a witness
+saw it (SPEC 8.2).
 
 With `--report` the output is the one-page evidence report of `sealedrun.report` instead, as
 text or with `--json` as JSON; the exit code is the same.
@@ -57,6 +59,12 @@ def main(argv: list[str] | None = None) -> int:
         help="fail on the first step that ran without the human approval its policy required",
     )
     parser.add_argument(
+        "--strict-witness",
+        action="store_true",
+        help="fail on an anchor that does not verify, on a run that no trusted witness "
+        "anchored and on a record dated after the time a witness saw it",
+    )
+    parser.add_argument(
         "--max-approval-lag",
         type=float,
         metavar="SECONDS",
@@ -85,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         report = verify_bundle(
             bundle,
             principals or None,
+            strict_witness=args.strict_witness,
             strict_scope=args.strict_scope,
             strict_approval=args.strict_approval,
             max_approval_anchor_lag=args.max_approval_lag,
