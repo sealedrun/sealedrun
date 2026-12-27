@@ -4,3 +4,11 @@ packages:
 
 onlyBuiltDependencies:
   - esbuild
+
+# Known advisories that do not reach shipped code. Review by 2027-03-31.
+# minimatch (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4): only under eslint-plugin-tsdoc, a lint-time
+# dependency that globs our own source paths; no fixed release in that chain yet.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-g3hv-75wg-m249
+    - GHSA-c859-jr93-m5j4

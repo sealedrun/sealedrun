@@ -142,9 +142,11 @@ describe("anchor coverage vectors", () => {
   type CoverageCase = {
     name: string;
     trusted: boolean;
+    strict_witness: boolean;
     max_approval_anchor_lag: number | null;
     records: SealedRunRecord[];
     expected: {
+      error: string | null;
       unanchored_records: number;
       approval_anchors: { seq: number; lag_ms: number | null }[];
       findings: { check: string; seq: number }[];
@@ -158,6 +160,7 @@ describe("anchor coverage vectors", () => {
   const delegations = new Map([[doc.delegation.delegation_id, doc.delegation]]);
   const options = (c: CoverageCase) => ({
     witnesses: c.trusted ? trust : [],
+    ...(c.strict_witness ? { strictWitness: true } : {}),
     ...(c.max_approval_anchor_lag === null
       ? {}
       : { maxApprovalAnchorLag: c.max_approval_anchor_lag }),
@@ -166,6 +169,12 @@ describe("anchor coverage vectors", () => {
   test.each(doc.cases.map((c) => [c.name, c] as const))(
     "%s",
     async (_name, c) => {
+      if (c.expected.error !== null) {
+        await expect(verifyRunAsync(c.records, delegations, options(c))).rejects.toMatchObject({
+          check: c.expected.error,
+        });
+        return;
+      }
       const report = await verifyRunAsync(c.records, delegations, options(c));
       expect(report.unanchoredRecords).toBe(c.expected.unanchored_records);
       expect(report.approvalAnchors.map((a) => ({ seq: a.seq, lag_ms: a.lagMs }))).toEqual(
@@ -188,6 +197,39 @@ describe("anchor coverage vectors", () => {
     expect(report.findings[0]?.reason).toBe(
       "a witness saw this approval 600.000 s after it was recorded, limit 5 s",
     );
+  });
+
+  const named = (name: string) => doc.cases.find((c) => c.name === name)!;
+
+  test("strict mode fails a run without a verified anchor", async () => {
+    const bare = named("strict-no-anchor");
+    const loose = await verifyRunAsync(bare.records, delegations, { witnesses: trust });
+    expect(loose.anchors).toBe(0);
+    await expect(
+      verifyRunAsync(bare.records, delegations, { witnesses: trust, strictWitness: true }),
+    ).rejects.toMatchObject({ check: "witness", reason: "run has no witness-verified anchor" });
+  });
+
+  test("a record dated after the witness time is a finding, a failure in strict mode", async () => {
+    const future = named("records-dated-after-the-witness-time");
+    const report = await verifyRunAsync(future.records, delegations, { witnesses: trust });
+    expect(report.findings[1]?.reason).toBe(
+      "occurred_at is 18000.000 s after a witness saw a chain head that covers this record, allowance 300 s",
+    );
+    await expect(
+      verifyRunAsync(future.records, delegations, { witnesses: trust, strictWitness: true }),
+    ).rejects.toMatchObject({ check: "time.after_witness", seq: 0 });
+  });
+
+  test("anchor checks carry the witness time of verified anchors only", async () => {
+    const once = named("anchored-at-once");
+    const report = await verifyRunAsync(once.records, delegations, { witnesses: trust });
+    expect(report.anchorChecks.map((c) => [c.seq, c.anchoredSeq])).toEqual([[3, 2]]);
+    const seenAt = Date.parse(report.anchorChecks[0]!.witnessedAt!);
+    expect(seenAt - Date.parse(once.records[2]!.occurred_at)).toBe(2000);
+    const untrusted = await verifyRunAsync(once.records, delegations, { witnesses: [] });
+    expect(untrusted.anchorChecks).toEqual([{ seq: 3, anchoredSeq: 2, witnessedAt: null }]);
+    expect(verifyRun(once.records, delegations).anchorChecks).toEqual(untrusted.anchorChecks);
   });
 
   test("the synchronous check verifies no witness and reports no anchor finding", () => {

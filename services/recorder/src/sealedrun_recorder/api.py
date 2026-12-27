@@ -458,9 +458,8 @@ async def post_step(request: Request) -> Response | dict[str, Any]:
         run_id = await run_in_threadpool(runs.run_for, label, context=context, parent=parent)
         if not _list_changed(request, run_id, listing):
             return _unchanged_list()
-    record: dict[str, Any]
     try:
-        record = await run_in_threadpool(
+        record: dict[str, Any] = await run_in_threadpool(
             runs.record, label, step.kind, context=context, parent=parent, **step.fields()
         )
     except InvalidRecordError as error:
@@ -492,9 +491,10 @@ async def post_run_step(
     listing = step.tools_list()
     if listing is not None and not _list_changed(request, run_id, listing):
         return _unchanged_list()
-    record: dict[str, Any]
     try:
-        record = await run_in_threadpool(live.append, run_id, step.kind, **step.fields())
+        record: dict[str, Any] = await run_in_threadpool(
+            live.append, run_id, step.kind, **step.fields()
+        )
     except InvalidRecordError as error:
         raise HTTPException(400, str(error)) from error
     except LiveRunError as error:

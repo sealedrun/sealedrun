@@ -11,6 +11,22 @@ import { verifiedTimeRfc3161, type Rfc3161Receipt } from "./anchors/rfc3161.js";
 import { shippedWitnesses, type Witness } from "./trust.js";
 import type { SealedRunRecord, Delegation } from "./types.js";
 
+/** Seconds a record's `occurred_at` may run ahead of a witness or of the export (SPEC 8.2). */
+export const CLOCK_SKEW_SECONDS = 300;
+
+/** Whether a witness in the trust list confirmed one anchor record. */
+export interface AnchorCheck {
+  /** Sequence number of the anchor record. */
+  seq: number;
+  /** Sequence number of the record whose hash was given to the witness. */
+  anchoredSeq: number;
+  /**
+   * The time the witness attests in its receipt, as a SPEC 3 timestamp; null when the receipt
+   * did not verify, in which case nothing outside the recorder vouches for this anchor.
+   */
+  witnessedAt: string | null;
+}
+
 /** How soon a witness saw a chain head that covers one `human_approval` record. */
 export interface ApprovalAnchor {
   seq: number;
@@ -45,9 +61,10 @@ export interface RunReport {
   /** Per data label, the number of non-blocked records whose target location is `cloud`. */
   labelsSentToCloud: Record<string, number>;
   /**
-   * Records outside the delegation's scope (SPEC 6.5) and steps that ran without the human
-   * approval their policy required (SPEC 6.6), in seq order. They do not break integrity; under
-   * `strictScope` / `strictApproval` the first one fails the run instead.
+   * Records outside the delegation's scope (SPEC 6.5), steps that ran without the human approval
+   * their policy required (SPEC 6.6) and records dated after the export or after a witness saw
+   * them (SPEC 8.2), in seq order. They do not break integrity; under `strictScope` /
+   * `strictApproval` the first one fails the run instead.
    */
   findings: Finding[];
   /** Receipts the recorder wrote from the reply it relayed (SPEC 10.9). */
@@ -70,6 +87,11 @@ export interface RunReport {
    * {@link verifyRunAsync}; the synchronous {@link verifyRun} leaves it null.
    */
   approvalAnchors: ApprovalAnchor[];
+  /**
+   * One entry per anchor record, in seq order. `witnessedAt` is filled by {@link verifyRunAsync};
+   * the synchronous {@link verifyRun} leaves it null.
+   */
+  anchorChecks: AnchorCheck[];
 }
 
 /** Optional inputs of {@link verifyRun}. */
@@ -85,13 +107,22 @@ export interface VerifyRunOptions {
   strictScope?: boolean;
   /** Fail with the finding's check (`approval.missing` and the like) on the first approval finding. */
   strictApproval?: boolean;
+  /**
+   * The bundle's `created_at` in milliseconds since the Unix epoch. A record dated more than
+   * {@link CLOCK_SKEW_SECONDS} after it is the finding `time.after_export`.
+   */
+  exportedAt?: number;
 }
 
 /** Optional inputs of {@link verifyRunAsync}, on top of {@link VerifyRunOptions}. */
 export interface WitnessOptions {
   /** Witness trust list; the shipped one when omitted, an empty list trusts no witness. */
   witnesses?: Witness[];
-  /** Fail with check `witness` on an anchor that does not verify instead of not counting it. */
+  /**
+   * Fail with check `witness` on an anchor that does not verify and on a run without a single
+   * witness-verified anchor, so that a chain rebuilt without its anchors does not pass; fail with
+   * check `time.after_witness` on the first record dated after the time a witness saw it.
+   */
   strictWitness?: boolean;
   /**
    * Seconds. When given, a `human_approval` that no witness-verified anchor covers is the finding
@@ -158,6 +189,7 @@ export function verifyRun(
     systemPromptChanges: [],
     unanchoredRecords: 0,
     approvalAnchors: [],
+    anchorChecks: [],
   };
   let ended = false;
   let policySetHash: string | undefined;
@@ -211,6 +243,7 @@ export function verifyRun(
     if (record.kind === "anchor") {
       checkAnchor(record, records, firstSeq, runId, seq);
       report.anchors += 1;
+      report.anchorChecks.push({ seq, anchoredSeq: anchoredSeqOf(record), witnessedAt: null });
     }
     if (record.kind === "run_end") ended = true;
     policySetHash = checkContext(record, policySetHash, runId, seq);
@@ -235,6 +268,17 @@ export function verifyRun(
         throw new VerificationError(finding.check, finding.reason, runId, seq);
       report.findings.push(finding);
     }
+    if (options.exportedAt !== undefined) {
+      const lateMs = parseTimestamp(record.occurred_at) - options.exportedAt;
+      if (lateMs > CLOCK_SKEW_SECONDS * 1000) {
+        report.findings.push({
+          check: "time.after_export",
+          seq,
+          recordId: record.record_id,
+          reason: `occurred_at is ${(lateMs / 1000).toFixed(3)} s after the bundle's created_at, allowance ${CLOCK_SKEW_SECONDS} s`,
+        });
+      }
+    }
     if (record.target.location === "cloud" && record.outcome !== "blocked") {
       for (const label of record.data_labels) {
         report.labelsSentToCloud[label] = (report.labelsSentToCloud[label] ?? 0) + 1;
@@ -244,13 +288,55 @@ export function verifyRun(
   });
 
   report.complete = ended;
-  reportCoverage(report, records, [], undefined);
+  reportCoverage(report, records, [], undefined, false);
   return report;
 }
 
+const anchoredSeqOf = (record: SealedRunRecord): number =>
+  record.extensions?.["sealedrun.anchor"]?.["anchored_seq"] as number;
+
 /**
- * Fills `unanchoredRecords` and `approvalAnchors` of a report and, under `limit` (seconds), adds
- * the `anchor.*` findings in seq order.
+ * Records dated after the earliest witness time of an anchor that covers them, beyond the
+ * allowance (SPEC 8.2), as `time.after_witness` findings in seq order.
+ *
+ * @throws VerificationError with check `time.after_witness` on the first one under `strict`.
+ */
+function afterWitness(
+  records: SealedRunRecord[],
+  witnessed: [number, number][],
+  strict: boolean,
+): Finding[] {
+  const ordered = [...witnessed].sort((a, b) => a[0] - b[0]);
+  const earliest: number[] = [];
+  let soonest = Infinity;
+  for (const [, at] of [...ordered].reverse()) {
+    soonest = Math.min(soonest, at);
+    earliest.unshift(soonest);
+  }
+  const findings: Finding[] = [];
+  let position = 0;
+  for (const record of records) {
+    while ((ordered[position]?.[0] ?? Infinity) < record.seq) position += 1;
+    const bound = earliest[position];
+    if (bound === undefined) break;
+    const lateMs = parseTimestamp(record.occurred_at) - bound;
+    if (lateMs <= CLOCK_SKEW_SECONDS * 1000) continue;
+    const reason = `occurred_at is ${(lateMs / 1000).toFixed(3)} s after a witness saw a chain head that covers this record, allowance ${CLOCK_SKEW_SECONDS} s`;
+    if (strict)
+      throw new VerificationError("time.after_witness", reason, record.run_id, record.seq);
+    findings.push({
+      check: "time.after_witness",
+      seq: record.seq,
+      recordId: record.record_id,
+      reason,
+    });
+  }
+  return findings;
+}
+
+/**
+ * Fills `unanchoredRecords` and `approvalAnchors` of a report and adds the witness findings in
+ * seq order: `time.after_witness`, and under `limit` (seconds) the `anchor.*` findings.
  *
  * @param witnessed - `[anchored_seq, witness time in ms]` of the witness-verified anchors, in
  * chain order.
@@ -260,13 +346,15 @@ function reportCoverage(
   records: SealedRunRecord[],
   witnessed: [number, number][],
   limit: number | undefined,
+  strict: boolean,
 ): void {
   const coverage = anchorCoverage(records, witnessed);
+  const late = afterWitness(records, witnessed, strict);
   const findings: Finding[] = [];
   report.unanchoredRecords = coverage.unanchoredRecords;
   report.approvalAnchors = coverage.approvalAnchors;
-  if (limit === undefined) return;
   for (const { seq, recordId, lagMs } of coverage.approvalAnchors) {
+    if (limit === undefined) break;
     if (lagMs === null) {
       findings.push({
         check: "anchor.approval_unanchored",
@@ -283,10 +371,14 @@ function reportCoverage(
       });
     }
   }
-  if (findings.length > 0) {
-    report.findings = [...report.findings, ...findings].sort((a, b) => a.seq - b.seq);
+  if (findings.length + late.length > 0) {
+    report.findings = [...report.findings, ...merged(late, findings)].sort((a, b) => a.seq - b.seq);
   }
 }
+
+/** Both lists in seq order, the first list's finding ahead of the second's on the same record. */
+const merged = (first: Finding[], second: Finding[]): Finding[] =>
+  [...first, ...second].sort((a, b) => a.seq - b.seq);
 
 function delegationForRun(
   first: SealedRunRecord,
@@ -455,19 +547,30 @@ export async function verifyRunAsync(
 
 /**
  * Verifies the anchor receipts of an already verified run against the trust list and fills
- * `anchorsWitnessVerified`, `unanchoredRecords` and `approvalAnchors` of its report, adding the
- * `anchor.*` findings under `maxApprovalAnchorLag`.
+ * `anchorsWitnessVerified`, `anchorChecks`, `unanchoredRecords` and `approvalAnchors` of its
+ * report, adding the `time.after_witness` findings and, under `maxApprovalAnchorLag`, the
+ * `anchor.*` findings.
  *
- * @throws VerificationError with check `witness` under `strictWitness`.
+ * @throws VerificationError with check `witness` or `time.after_witness` under `strictWitness`.
  */
 export async function applyWitnesses(
   report: RunReport,
   records: SealedRunRecord[],
   options: WitnessOptions = {},
 ): Promise<void> {
-  const witnessed = await witnessTimes(records, options);
+  const checks = await witnessChecks(records, options);
+  const witnessed = checks.flatMap((check): [number, number][] =>
+    check.witnessedAt === null ? [] : [[check.anchoredSeq, parseTimestamp(check.witnessedAt)]],
+  );
+  report.anchorChecks = checks;
   report.anchorsWitnessVerified = witnessed.length;
-  reportCoverage(report, records, witnessed, options.maxApprovalAnchorLag);
+  reportCoverage(
+    report,
+    records,
+    witnessed,
+    options.maxApprovalAnchorLag,
+    options.strictWitness === true,
+  );
 }
 
 /**
@@ -479,20 +582,21 @@ export async function verifyWitnesses(
   records: SealedRunRecord[],
   options: WitnessOptions = {},
 ): Promise<number> {
-  return (await witnessTimes(records, options)).length;
+  return (await witnessChecks(records, options)).filter((c) => c.witnessedAt !== null).length;
 }
 
-async function witnessTimes(
+async function witnessChecks(
   records: SealedRunRecord[],
   options: WitnessOptions,
-): Promise<[number, number][]> {
+): Promise<AnchorCheck[]> {
   const witnesses = options.witnesses ?? shippedWitnesses();
-  const witnessed: [number, number][] = [];
+  const checks: AnchorCheck[] = [];
+  let verified = 0;
   for (const record of records) {
     if (record.kind !== "anchor") continue;
     const anchor = record.extensions?.["sealedrun.anchor"] as Record<string, unknown>;
     const seenAt = await receiptTime(anchor, witnesses);
-    if (seenAt !== null) witnessed.push([anchor["anchored_seq"] as number, seenAt]);
+    if (seenAt !== null) verified += 1;
     else if (options.strictWitness) {
       throw new VerificationError(
         "witness",
@@ -501,8 +605,20 @@ async function witnessTimes(
         record.seq,
       );
     }
+    checks.push({
+      seq: record.seq,
+      anchoredSeq: anchor["anchored_seq"] as number,
+      witnessedAt: seenAt === null ? null : new Date(seenAt).toISOString(),
+    });
   }
-  return witnessed;
+  if (options.strictWitness && verified === 0) {
+    throw new VerificationError(
+      "witness",
+      "run has no witness-verified anchor",
+      records[0]?.run_id,
+    );
+  }
+  return checks;
 }
 
 /** Verifies one anchor's receipt by its type against the trust list (SPEC 8.4). */

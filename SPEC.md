@@ -555,7 +555,25 @@ and a witness's time cannot be set back. A verifier therefore reports, per run:
 
 Given a limit by the relying party, the verifier lists an approval without a covering anchor as
 the finding `anchor.approval_unanchored` and one whose lag is above the limit as
-`anchor.approval_late`. Neither fails verification. Vectors: `anchors/coverage.json`.
+`anchor.approval_late`. Neither fails verification.
+
+A record cannot have been written after a witness saw the chain head that covers it. For every
+record the verifier takes the earliest witness time among the witness-verified anchors whose
+`anchored_seq` is at or above the record's `seq`. A record whose `occurred_at` is more than 300
+seconds later than that time is the finding `time.after_witness`. A record in a bundle whose
+`occurred_at` is more than 300 seconds later than the manifest `created_at` is the finding
+`time.after_export`. The allowance of 300 seconds covers the difference between the recorder's
+clock and the other clock; a smaller difference in that direction is not reported. Neither
+finding fails verification.
+
+A verifier MUST offer a strict witness mode. In it verification fails with check `witness` on an
+anchor record that is not witness-verified and on a run without any witness-verified anchor, and
+with check `time.after_witness` on the first such record. Without this mode a run whose anchor
+records were removed and whose chain was signed again by the holder of the Agent keys verifies;
+the report shows it only as a run with no verified anchor. A slice of a run that holds no anchor
+of its own fails this mode too.
+
+Vectors: `anchors/coverage.json`.
 
 ### 8.3 Manifest signatures
 
@@ -1004,11 +1022,15 @@ the bundle.
    checks; list unresolved parents in the report.
 4. For each record with a payload present: recompute body digests.
 5. For each anchor record: check `anchored_hash` against the run; verify the witness proof as in
-   8.4 when the witness is in the trust list; optionally re-query the witness.
+   8.4 when the witness is in the trust list; optionally re-query the witness. Compare each
+   record's `occurred_at` with the witness times and with the manifest `created_at` (8.2).
 6. Report: `ok`, or the first failing run, seq and check. The report MUST carry the manifest
    `principal_id`, the exporter `agent_id`, whether the Principal was matched against a trust
    anchor, the manifest `query` with the records of each run outside its window when the
-   bundle has one (13.1), and the scope and approval findings of every run (6.5, 6.6). A user interface MUST NOT present a bundle as verified without qualification when the
+   bundle has one (13.1), and the scope, approval and time findings of every run (6.5, 6.6,
+   8.2). A report that names the time of an anchor MUST take it from the witness's proof and
+   only for witness-verified anchors; an anchor that is not witness-verified MUST be shown as
+   such. A user interface MUST NOT present a bundle as verified without qualification when the
    Principal was not authenticated.
 
 ## 14. Test vectors
@@ -1078,7 +1100,8 @@ implementations can prove conformance:
 - `bundle/valid.zip`, `tampered-payload.zip`, `tampered-record.zip`, `poisoned-payload-name.zip`,
   `overlapping-entries.zip`, `too-many-delegations.zip`, `no-payloads.zip` with `expected.json`.
 
-- `report/`: `cases.json` names four bundles and the trusted Principals to verify each with;
+- `report/`: `cases.json` names five bundles and the trusted Principals to verify each with
+  (`unverified-anchor.zip` holds one anchor that no witness signed, dated after `created_at`);
   `<name>.json` is the evidence report an implementation that offers one produces from the
   verification result, and `<name>.txt` its text form. The report is a convenience for the
   relying party and adds no check of its own. Generator:

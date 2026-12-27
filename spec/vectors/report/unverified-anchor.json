@@ -1,0 +1,74 @@
+{
+  "anchors": {
+    "count": 1,
+    "first": null,
+    "last": null,
+    "unanchored_records": 3,
+    "unverified": [
+      {
+        "recorded_at": "2026-09-16T17:00:04.000Z",
+        "run_id": "0192b3c4-5d6e-7f80-9a1b-0000000000f3",
+        "seq": 3,
+        "type": "other",
+        "witness": "https://witness.example"
+      }
+    ],
+    "witness_verified": 0
+  },
+  "approvals": [
+    {
+      "actor": "jane.doe@example.com",
+      "anchor_lag_ms": null,
+      "at": "2026-09-16T12:00:03.000Z",
+      "decision": "granted",
+      "run_id": "0192b3c4-5d6e-7f80-9a1b-0000000000f3",
+      "seq": 2
+    }
+  ],
+  "bundle": {
+    "bundle_id": "0192b3c4-5d6e-7f80-9a1b-0000000000b3",
+    "created_at": "2026-09-16T13:00:00.000Z",
+    "exporter_agent_id": "NPr0SAMv-L7Pdgv2GhNDNqi-UPsfW-Ntd4K4j1C8CKw",
+    "payloads": "included",
+    "principal_countersigned": false,
+    "principal_id": "RL4kl7Eo-pUoUstDQsoKqvchhSBdrnPsotWz7lxUAig",
+    "principal_trusted": false,
+    "software": "sealedrun-vectors/0.1.0"
+  },
+  "coverage": {
+    "first_record_at": "2026-09-16T12:00:01.000Z",
+    "last_record_at": "2026-09-16T17:00:04.000Z",
+    "records": 4,
+    "records_outside_window": null,
+    "runs": 1,
+    "runs_complete": 0
+  },
+  "file_sha256": "96fe6ff83c9af526a9a4382f29b42bc6badfefe62b3cd9ebe43150056416c68a",
+  "findings": [
+    {
+      "check": "time.after_export",
+      "reason": "occurred_at is 14404.000 s after the bundle's created_at, allowance 300 s",
+      "run_id": "0192b3c4-5d6e-7f80-9a1b-0000000000f3",
+      "seq": 3
+    }
+  ],
+  "limits": "This report restates what the verifier checked in the bundle. It does not show that the recorder saw every action of the agent, that no run was left out of the export, or that a recorded step was right to take. A principal that is not confirmed means the bundle is consistent, not that it comes from the party you expect. See https://github.com/sealedrun/sealedrun/blob/main/TRUST.md",
+  "query": null,
+  "report_version": 2,
+  "result": "passed",
+  "runs": [
+    {
+      "anchors": 1,
+      "complete": false,
+      "first_record_at": "2026-09-16T12:00:01.000Z",
+      "label": "billing-agent",
+      "last_record_at": "2026-09-16T17:00:04.000Z",
+      "outside_window": null,
+      "parent_unresolved": false,
+      "records": 4,
+      "run_id": "0192b3c4-5d6e-7f80-9a1b-0000000000f3",
+      "unanchored_records": 3,
+      "witness_verified": 0
+    }
+  ]
+}

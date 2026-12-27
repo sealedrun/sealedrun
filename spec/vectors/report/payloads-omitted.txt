@@ -26,9 +26,10 @@ What the bundle covers
 Anchors (what an outside witness saw)
   Anchor records:       1
   Witness verified:     1 of 1
-  First anchor:         2026-09-16T12:00:07.000Z (rfc3161, https://timestamp.sigstore.dev/api/v1/timestamp)
-  Last anchor:          2026-09-16T12:00:07.000Z (rfc3161, https://timestamp.sigstore.dev/api/v1/timestamp)
+  First witness time:   2026-09-28T06:47:13.000Z (rfc3161, https://timestamp.sigstore.dev/api/v1/timestamp)
+  Last witness time:    2026-09-28T06:47:13.000Z (rfc3161, https://timestamp.sigstore.dev/api/v1/timestamp)
   Not anchored:         2 records after the last verified anchor
+  Not verified:         0 anchor records
 
 Human approvals: 1
   run 0192b3c4-5d6e-7f80-9a1b-0000000000a0 seq 5 at 2026-09-16T12:00:06.000Z: decision not stated by jane.doe@example.com; a witness saw it 1018027.000 s later

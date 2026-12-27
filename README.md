@@ -24,7 +24,7 @@ pip install sealedrun
 curl -LO https://raw.githubusercontent.com/sealedrun/sealedrun/main/spec/examples/bundle.zip
 python -m sealedrun bundle.zip                  # OK, or the first failing check and seq
 python -m sealedrun --report bundle.zip         # one-page evidence report
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.10.1   # recorder + Inspector
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.11.0   # recorder + Inspector
 ```
 
 The signing keys live in the recorder, a separate process, not in the agent: the model and the
@@ -32,7 +32,7 @@ agent code never hold them, so an agent cannot write or rewrite its own record. 
 pass through the recorder or an SDK are recorded; a channel that bypasses them leaves no record.
 [TRUST.md](TRUST.md) states the deployment this depends on.
 
-Status: early development, latest 0.10.1, see [CHANGELOG.md](CHANGELOG.md).
+Status: early development, latest 0.11.0, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Why
 
@@ -164,7 +164,7 @@ print(report.complete, report.labels_sent_to_cloud)
 ```bash
 pip install sealedrun              # Python library: write, read and verify records and bundles
 npm install @sealedrun/core        # TypeScript verifier, runs in Node.js and in the browser
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.10.1   # recorder + Inspector
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/sealedrun/sealedrun:0.11.0   # recorder + Inspector
 ```
 
 Releases are published from GitHub Actions through PyPI and npm trusted publishing; both registries
@@ -691,8 +691,15 @@ or the Inspector's link to the entry); for a time-stamp, the token itself is the
 
 The trust list ships in both packages as `witnesses.json` (Sigstore's time-stamp authority and
 Rekor log key from Sigstore's `trusted_root.json`, DigiCert Trusted Root G4). Pass your own with
-`witnesses=` / `witnesses:` to add a witness or to trust nobody (`[]`), and `strict_witness` /
-`strictWitness` to fail verification on an anchor that does not verify. To refresh the shipped
+`witnesses=` / `witnesses:` to add a witness or to trust nobody (`[]`). By default an anchor that
+does not verify, or a run with no anchor at all, only shows in the counts: a holder of the agent
+keys can strip the anchors and sign the chain again, and that bundle still verifies. Pass
+`strict_witness` / `strictWitness` (`--strict-witness` on the command line) when you rely on the
+witnesses: verification then fails on an anchor that does not verify, on a run without a single
+verified anchor and on a record dated after the time a witness saw it. Without the strict mode
+the verifier lists a record dated more than 300 seconds after its witness time as the finding
+`time.after_witness`, and one dated that much after the bundle's `created_at` as
+`time.after_export`. To refresh the shipped
 list, take the `timestampAuthorities[].certChain` root and `validFor`, and the `tlogs[]` entry
 for `rekor.sigstore.dev` (`publicKey.rawBytes` as PEM, `logId.keyId` as hex), from
 `https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json`, and

@@ -20,7 +20,7 @@ from sealedrun.hashing import DEFAULT_HASH_ALG, digest, payload_digest, zero_has
 from sealedrun.keys import KeySet, PrivateKeySet
 from sealedrun.schema import validate
 from sealedrun.signing import DOMAIN_MANIFEST, check_hash, check_signatures, countersign, seal
-from sealedrun.timeutil import format_timestamp, now
+from sealedrun.timeutil import format_timestamp, now, parse_timestamp
 from sealedrun.trust import Witness
 from sealedrun.verify import RunReport, check_parent_links, verify_run
 
@@ -334,7 +334,9 @@ def verify_bundle(
     as ``trusted_principals``; without them the report has ``principal_trusted=False`` and only
     says the bundle is internally consistent. ``witnesses``, ``strict_witness`` and
     ``strict_scope`` and ``strict_approval`` go to `verify_run` for the anchor receipts, the
-    scope findings and the approval findings.
+    scope findings and the approval findings. Under ``strict_witness`` every run in the bundle
+    needs a witness-verified anchor of its own. The manifest ``created_at`` goes to `verify_run`
+    as ``exported_at``.
     """
     manifest = bundle.manifest
     if not check_hash(manifest):
@@ -366,6 +368,10 @@ def verify_bundle(
             "bundle", "payload bodies present although the manifest says omitted"
         )
 
+    try:
+        exported_at = parse_timestamp(manifest["created_at"])
+    except ValueError:
+        raise VerificationError("manifest", "created_at is not a SPEC 3 timestamp") from None
     reports = []
     for entry in manifest["runs"]:
         records = bundle.runs[entry["run_id"]]
@@ -380,6 +386,7 @@ def verify_bundle(
             strict_scope=strict_scope,
             strict_approval=strict_approval,
             max_approval_anchor_lag=max_approval_anchor_lag,
+            exported_at=exported_at,
         )
         if report.record_count != entry["record_count"] or report.last_hash != entry["last_hash"]:
             raise VerificationError("manifest", "run entry does not match records", entry["run_id"])

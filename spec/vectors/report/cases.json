@@ -20,5 +20,9 @@
     "trusted_principals": [
       "RL4kl7Eo-pUoUstDQsoKqvchhSBdrnPsotWz7lxUAig"
     ]
+  },
+  {
+    "bundle": "unverified-anchor.zip",
+    "name": "unverified-anchor"
   }
 ]

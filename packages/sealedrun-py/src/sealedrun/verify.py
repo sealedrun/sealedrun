@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -15,8 +16,28 @@ from sealedrun.keys import KeySet
 from sealedrun.schema import validate, validate_extensions
 from sealedrun.scope import Finding, Scope, scope_within
 from sealedrun.signing import DOMAIN_RECORD, check_hash, check_signatures
-from sealedrun.timeutil import parse_timestamp
+from sealedrun.timeutil import format_timestamp, parse_timestamp
 from sealedrun.trust import Witness, load_witnesses
+
+CLOCK_SKEW_SECONDS = 300
+"""How far a record's `occurred_at` may run ahead of a witness or of the export (SPEC 8.2)."""
+
+
+@dataclass(frozen=True)
+class AnchorCheck:
+    """Whether a witness in the trust list confirmed one anchor record.
+
+    Attributes:
+        seq: Sequence number of the anchor record.
+        anchored_seq: Sequence number of the record whose hash was given to the witness.
+        witnessed_at: The time the witness attests in its receipt, as a SPEC 3 timestamp; None
+            when the receipt did not verify, in which case nothing outside the recorder vouches
+            for this anchor.
+    """
+
+    seq: int
+    anchored_seq: int
+    witnessed_at: str | None
 
 
 @dataclass(frozen=True)
@@ -50,8 +71,9 @@ class RunReport:
         anchors_witness_verified: Anchors whose receipt was verified offline against a witness
             in the trust list (SPEC 8.4); `rfc3161` receipts in this version.
         labels_sent_to_cloud: Per data label, the count of non-blocked records with a cloud target.
-        findings: Records outside the delegation's scope (SPEC 6.5) and steps that ran without
-            the human approval their policy required (SPEC 6.6), in seq order. They do not break
+        findings: Records outside the delegation's scope (SPEC 6.5), steps that ran without
+            the human approval their policy required (SPEC 6.6) and records dated after the
+            export or after a witness saw them (SPEC 8.2), in seq order. They do not break
             integrity; under `strict_scope` / `strict_approval` the first one fails the run.
         receipts_proxy: Receipts the recorder wrote from the reply it relayed (SPEC 10.9).
         receipts_self_reported: Receipts the caller supplied.
@@ -60,6 +82,8 @@ class RunReport:
         unanchored_records: Records after the last one a witness-verified anchor covers, anchor
             records not counted: the part of the run no witness has seen (SPEC 8.2).
         approval_anchors: One entry per `human_approval` record, in seq order.
+        anchor_checks: One entry per anchor record, in seq order, with the witness time of
+            those that verified.
     """
 
     run_id: str
@@ -76,6 +100,7 @@ class RunReport:
     system_prompt_changes: list[int] = field(default_factory=list)
     unanchored_records: int = 0
     approval_anchors: list[ApprovalAnchor] = field(default_factory=list)
+    anchor_checks: list[AnchorCheck] = field(default_factory=list)
 
 
 def verify_run(
@@ -89,6 +114,7 @@ def verify_run(
     strict_scope: bool = False,
     strict_approval: bool = False,
     max_approval_anchor_lag: float | None = None,
+    exported_at: datetime | None = None,
 ) -> RunReport:
     """Verify schema, chain, hashes, delegation and signatures of one run, in record order.
 
@@ -97,14 +123,19 @@ def verify_run(
     that starts above seq 0 chains from `expected_prev_hash` and takes the first delegation issued
     to its agent, since it has no `run_start` to name one. Anchor receipts are verified against
     `witnesses` (the shipped trust list by default); an anchor that does not verify only lowers
-    `anchors_witness_verified`, unless `strict_witness` turns it into a `witness` failure. A
+    `anchors_witness_verified`. Under `strict_witness` such an anchor is a `witness` failure, and
+    so is a run without a single witness-verified anchor: a chain that was rebuilt without its
+    anchors does not pass. A
     record outside the delegation's structured scope (SPEC 6.5) is listed in `findings`, unless
     `strict_scope` turns the first one into a failure named after its check (`scope.target` and
     the like). A step that ran under `require_approval` without a matching `human_approval`
     before it (SPEC 6.6) is a finding too; `strict_approval` fails on the first `approval.*`.
     With `max_approval_anchor_lag` (seconds), a `human_approval` that no witness-verified anchor
     covers is the finding `anchor.approval_unanchored`, and one covered later than the limit is
-    `anchor.approval_late` (SPEC 8.2).
+    `anchor.approval_late` (SPEC 8.2). A record dated more than `CLOCK_SKEW_SECONDS` after the
+    time a witness attests for a chain head that covers it is the finding `time.after_witness`,
+    a failure under `strict_witness`; one dated that much after `exported_at`, the bundle's
+    `created_at`, is the finding `time.after_export`.
 
     Raises VerificationError at the first failed check.
     """
@@ -185,11 +216,15 @@ def verify_run(
             _check_anchor(record, records, first_seq, run_id, seq)
             report.anchors += 1
             seen_at = _witness_time(record, witnesses)
+            anchored_seq = record["extensions"]["sealedrun.anchor"]["anchored_seq"]
+            report.anchor_checks.append(
+                AnchorCheck(
+                    seq, anchored_seq, None if seen_at is None else format_timestamp(seen_at)
+                )
+            )
             if seen_at is not None:
                 report.anchors_witness_verified += 1
-                witnessed.append(
-                    (record["extensions"]["sealedrun.anchor"]["anchored_seq"], seen_at)
-                )
+                witnessed.append((anchored_seq, seen_at))
             elif strict_witness:
                 raise VerificationError("witness", "anchor receipt not verified", run_id, seq)
         if record["kind"] == "run_end":
@@ -215,14 +250,34 @@ def verify_run(
             if strict_approval:
                 raise VerificationError(finding.check, finding.reason, run_id, seq)
             report.findings.append(finding)
+        if exported_at is not None:
+            late_ms = _ms_after(record, exported_at)
+            if late_ms > CLOCK_SKEW_SECONDS * 1000:
+                report.findings.append(
+                    Finding(
+                        "time.after_export",
+                        seq,
+                        record["record_id"],
+                        f"occurred_at is {late_ms / 1000:.3f} s after the bundle's created_at, "
+                        f"allowance {CLOCK_SKEW_SECONDS} s",
+                    )
+                )
         if record["target"].get("location") == "cloud" and record.get("outcome") != "blocked":
             for label in record["data_labels"]:
                 report.labels_sent_to_cloud[label] = report.labels_sent_to_cloud.get(label, 0) + 1
         prev_hash = record["hash"]
 
     report.complete = ended
-    _report_coverage(report, records, witnessed, max_approval_anchor_lag)
+    if strict_witness and not witnessed:
+        raise VerificationError("witness", "run has no witness-verified anchor", run_id)
+    _report_coverage(report, records, witnessed, max_approval_anchor_lag, strict_witness)
     return report
+
+
+def _ms_after(record: dict[str, Any], moment: datetime) -> int:
+    """Return how many milliseconds the record's `occurred_at` lies after `moment`."""
+    whole = moment.replace(microsecond=moment.microsecond // 1000 * 1000)
+    return (parse_timestamp(record["occurred_at"]) - whole) // timedelta(milliseconds=1)
 
 
 def _report_coverage(
@@ -230,18 +285,37 @@ def _report_coverage(
     records: list[dict[str, Any]],
     witnessed: list[tuple[int, datetime]],
     limit: float | None,
+    strict: bool,
 ) -> None:
-    """Fill `unanchored_records` and `approval_anchors`; add the `anchor.*` findings under `limit`.
+    """Fill `unanchored_records` and `approval_anchors`; add the witness findings.
 
     `witnessed` holds `(anchored_seq, witness time)` of the witness-verified anchors in chain
-    order.
+    order. A record dated after the earliest witness time of an anchor that covers it, beyond
+    the allowance, is `time.after_witness` and fails the run under `strict`; the `anchor.*`
+    findings are added under `limit`.
     """
     covered = max((seq for seq, _ in witnessed), default=report.first_seq - 1)
+    ordered = sorted(witnessed)
+    anchored_seqs = [seq for seq, _ in ordered]
+    earliest = [at for _, at in ordered]
+    for index in range(len(earliest) - 2, -1, -1):
+        earliest[index] = min(earliest[index], earliest[index + 1])
     findings: list[Finding] = []
     for record in records:
         seq = record["seq"]
         if record["kind"] != "anchor" and seq > covered:
             report.unanchored_records += 1
+        position = bisect_left(anchored_seqs, seq)
+        if position < len(earliest):
+            late_ms = _ms_after(record, earliest[position])
+            if late_ms > CLOCK_SKEW_SECONDS * 1000:
+                reason = (
+                    f"occurred_at is {late_ms / 1000:.3f} s after a witness saw a chain head "
+                    f"that covers this record, allowance {CLOCK_SKEW_SECONDS} s"
+                )
+                if strict:
+                    raise VerificationError("time.after_witness", reason, report.run_id, seq)
+                findings.append(Finding("time.after_witness", seq, record["record_id"], reason))
         if record["kind"] != "human_approval":
             continue
         seen_at = next((at for anchored, at in witnessed if anchored >= seq), None)

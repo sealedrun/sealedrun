@@ -15,6 +15,7 @@ from sealedrun.records import RunWriter, payload_ref
 from sealedrun.report import evidence_report, failure_report, file_sha256, render_report
 from sealedrun.scope import Finding, Scope, scope_within
 from sealedrun.verify import (
+    AnchorCheck,
     ApprovalAnchor,
     RunReport,
     check_parent_links,
@@ -22,10 +23,11 @@ from sealedrun.verify import (
     verify_run,
 )
 
-__version__ = "0.10.1"
+__version__ = "0.11.0"
 
 __all__ = [
     "PROFILES",
+    "AnchorCheck",
     "ApprovalAnchor",
     "Approvals",
     "Bundle",
